@@ -25,6 +25,13 @@ final class DocumentUriPathProjectionHook implements CatchUpHookInterface
      */
     private array $documentNodeInfosBeforeRemoval;
 
+    /**
+     * A replay (BOOTING) feeds the projection every event again. Redirects for those
+     * were created when the events first happened, so handling them again would recreate
+     * redirects for the whole history of the site.
+     */
+    private bool $isBooting = false;
+
     public function __construct(
         private readonly ContentRepositoryId $contentRepositoryId,
         private readonly DocumentUriPathFinder $documentUriPathFinder,
@@ -34,11 +41,14 @@ final class DocumentUriPathProjectionHook implements CatchUpHookInterface
 
     public function onBeforeCatchUp(SubscriptionStatus $subscriptionStatus): void
     {
-        // Nothing to do here
+        $this->isBooting = $subscriptionStatus === SubscriptionStatus::BOOTING;
     }
 
     public function onBeforeEvent(EventInterface $eventInstance, EventEnvelope $eventEnvelope): void
     {
+        if ($this->isBooting) {
+            return;
+        }
         match ($eventInstance::class) {
             NodeAggregateWasRemoved::class => $this->onBeforeNodeAggregateWasRemoved($eventInstance),
             NodePropertiesWereSet::class => $this->onBeforeNodePropertiesWereSet($eventInstance),
@@ -49,6 +59,9 @@ final class DocumentUriPathProjectionHook implements CatchUpHookInterface
 
     public function onAfterEvent(EventInterface $eventInstance, EventEnvelope $eventEnvelope): void
     {
+        if ($this->isBooting) {
+            return;
+        }
         match ($eventInstance::class) {
             NodeAggregateWasRemoved::class => $this->onAfterNodeAggregateWasRemoved($eventInstance),
             NodePropertiesWereSet::class => $this->onAfterNodePropertiesWereSet($eventInstance),
